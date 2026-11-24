@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild the whole platform from scratch with one command:
 #   kind cluster -> node limits -> Cilium -> Argo CD -> root app -> Vault init/unseal
-# Everything after the root app (Traefik, Vault, External Secrets, metrics-server, monitoring, bidy-dev)
+# Everything after the root app (Traefik, Vault, External Secrets, metrics-server, monitoring, bidy-dev, bidy-staging)
 # is installed by Argo CD from this repository.
 #
 # Prerequisites: docker, kind, kubectl, helm.

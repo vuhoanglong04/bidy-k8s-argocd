@@ -3,7 +3,6 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: bidy-config
-  namespace: bidy-dev
   labels:
     app.kubernetes.io/part-of: bidy
 data:
@@ -19,9 +18,9 @@ data:
   REDIS_PORT: "6379"
 
   # Public URL served by the Ingress
-  CLIENT_URL: http://bidy.localtest.me
-  SERVER_URL: http://bidy.localtest.me
-  ALLOWED_ORIGINS: http://bidy.localtest.me
+  CLIENT_URL: http://bidy.ENV.invalid
+  SERVER_URL: http://bidy.ENV.invalid
+  ALLOWED_ORIGINS: http://bidy.ENV.invalid
 
   JWT_EXPIRES_IN: 15m
   JWT_REFRESH_EXPIRES_IN: 7d
@@ -31,8 +30,8 @@ data:
   RESET_TOKEN_TTL_SECONDS: "900"
   BCRYPT_SALT_ROUNDS: "12"
 
-  # Object storage (Cloudflare R2). R2_ENDPOINT and the access keys are in Vault (secret/bidy/dev).
-  BUCKET_NAME: bidy-dev
+  # Object storage (Cloudflare R2). R2_ENDPOINT and the access keys are in Vault (secret/bidy/<env>).
+  BUCKET_NAME: bidy-ENV
 
   SEPAY_BANK_NAME: MBBank
   SEPAY_ACCOUNT_NUMBER: "1017588888"

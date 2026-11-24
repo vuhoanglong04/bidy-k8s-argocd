@@ -1,12 +1,12 @@
-# Runs DB migrations + idempotent seed on every Argo CD sync, after Postgres/Redis
-# (wave 0) are healthy and before the app Deployments (wave 2).
+# Runs DB migrations + idempotent seed on every Argo CD sync, before the app Deployments (wave 2).
+# Postgres lives in the separate bidy-data-dev Application, so on a cold cluster the Job may fail
+# until it is up; backoffLimit plus the Application's retry cover that.
 # Hook + BeforeHookCreation: the finished Job is replaced on the next sync, which
 # avoids "field is immutable" errors when the image tag changes.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: bidy-migrate
-  namespace: bidy-dev
   labels:
     app.kubernetes.io/name: bidy-migrate
     app.kubernetes.io/part-of: bidy

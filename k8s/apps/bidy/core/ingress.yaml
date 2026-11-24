@@ -4,7 +4,6 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: bidy
-  namespace: bidy-dev
   labels:
     app.kubernetes.io/part-of: bidy
   annotations:
@@ -12,7 +11,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: bidy.localtest.me
+    - host: bidy.ENV.invalid   # set per environment in overlays/<env>
       http:
         paths:
           - {

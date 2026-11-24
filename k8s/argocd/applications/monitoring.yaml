@@ -3,6 +3,9 @@ kind: Application
 metadata:
   name: monitoring
   namespace: argocd
+  annotations:
+    # wave 2: observability, after Bidy (needs External Secrets for the Alertmanager secret)
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   project: default
   sources:

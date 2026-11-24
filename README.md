@@ -24,8 +24,9 @@ platform locally.
 ![Architecture of Bidy on Kubernetes](k8s/docs/architecture.svg)
 
 A push to `dev` runs the pipeline for the changed app. After the image passes the Trivy gate, the
-workflow edits the tag in `k8s/apps/bidy/overlays/dev/kustomization.yaml` and commits it back; Argo CD
-runs the migration hook and rolls the Deployments.
+workflow edits `beTag` or `feTag` in `k8s/apps/bidy/envs/dev.yaml` and commits it
+back (dev only; staging is promoted by hand). Only that component's Application (`bidy-backend-dev` or `bidy-frontend-dev`) syncs; the BE one also
+runs the migration hook.
 
 ## Repository layout
 
@@ -34,13 +35,16 @@ runs the migration hook and rolls the Deployments.
 bidy-be/  bidy-fe/   application code and Dockerfiles
 k8s/cluster/         kind config, bootstrap.sh, vault-bootstrap.sh
 k8s/platform/        Helm values: cilium, traefik, vault, external-secrets, monitoring, loki, alloy
-k8s/apps/bidy/       Kustomize base + overlays/dev
-k8s/argocd/          root.yaml + applications/ (one Argo CD Application per component)
+k8s/apps/bidy/       one folder per component (core, data, backend, frontend) + envs/<env>.yaml (host, image tags)
+k8s/argocd/          root.yaml + applications/ (platform Applications + bidy-appset.yaml)
 k8s/docs/            runbooks (restore-postgres.md)
 ```
 
-Adding a component = one file in `k8s/argocd/applications/` (the Application) plus optional values
-in `k8s/platform/<name>/`. Change config in git, not with `helm upgrade`: self-heal reverts manual edits.
+Adding a platform component = one file in `k8s/argocd/applications/` plus optional values in
+`k8s/platform/<name>/`; set `argocd.argoproj.io/sync-wave` on it (0 foundations, 1 Bidy, 2+ observability).
+Adding a Bidy component = a folder under `k8s/apps/bidy/` and one line in `bidy-appset.yaml`.
+Adding an environment = one file `k8s/apps/bidy/envs/<env>.yaml` plus a secret (`~/.bidy/bidy-secret-<env>.json`) for `vault-bootstrap.sh`;
+the ApplicationSet derives namespace, Vault role/path and bucket from the env name. Change config in git, not with `helm upgrade`: self-heal reverts manual edits.
 
 ## Run it
 
@@ -87,6 +91,7 @@ Kubernetes auth roles, and loads secrets from files **outside the repo**:
 |---|---|---|
 | `~/.bidy/vault-init.json` | (unseal key + root token, written on first init) | the script |
 | `~/.bidy/bidy-secret.json` | `secret/bidy/dev` | app (`bidy-secret`) |
+| `~/.bidy/bidy-secret-staging.json` | `secret/bidy/staging` | staging app (`bidy-secret`) |
 | `~/.bidy/alertmanager-secret.json` `{"smtp_password": "..."}` | `secret/monitoring/alertmanager` | Alertmanager email |
 
 Back these files up. Vault starts sealed after every pod restart: run `./k8s/cluster/vault-bootstrap.sh` again.
@@ -118,7 +123,7 @@ curl -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' \
 - **Migrations are an Argo hook** (Sync) that runs before each rollout; the seed is non-fatal.
 - **HPA owns replicas**: not in git, Argo ignores `/spec/replicas`.
 - **`NEXT_PUBLIC_*` are baked at build time**, so they come from CI build args.
-- **Logs**: Alloy tails only `bidy-dev` pods through the Kubernetes API and pushes to Loki (3-day retention).
+- **Logs**: Alloy tails only `bidy-dev` and `bidy-staging` pods through the Kubernetes API and pushes to Loki (3-day retention).
 - **Backups**: daily `pg_dump` to R2, 7-day retention; restore is verified ([restore-postgres.md](k8s/docs/restore-postgres.md)).
 
 ## Known limitations
@@ -133,7 +138,6 @@ curl -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' \
 - **Chaos tests** (delete backend / Postgres / Redis / Traefik pod, drain a node, kill the worker) with a
   `curl` loop, results and a blameless postmortem in `k8s/docs/chaos-postmortem.md`.
 - **Vault**: TLS, auto-unseal, Raft snapshots to R2, Reloader so pods restart on secret change.
-- **Multiple environments**: `overlays/staging` and `overlays/prod`, one Argo Application each
-  (or an `ApplicationSet`), promotion by tag/PR, separate secrets, database and R2 bucket.
+- **Staging/prod**: a staging CI pipeline that builds with staging URLs (the FE bakes `NEXT_PUBLIC_*` at build time), automatic promotion, a prod env with manual sync.
 - Backend `/metrics` (prom-client) with a ServiceMonitor; HPA load test with the rate limiter relaxed.
 - Short ADRs (kind, hostNetwork, Vault with External Secrets).

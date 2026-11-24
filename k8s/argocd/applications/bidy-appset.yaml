@@ -1,0 +1,106 @@
+# One Application per Bidy component per environment (env files x component list).
+# Each one syncs only its own folder, so a FE change reconciles bidy-frontend-dev and nothing else.
+#
+# Environments live in k8s/apps/bidy/envs/<env>.yaml (host, image tags). Everything else about an
+# env is derived from its name: namespace bidy-<env>, Vault role and path bidy-<env> / bidy/<env>,
+# R2 bucket bidy-<env>. Those values reach the manifests as inline kustomize images and patches
+# below, so the component folders hold one copy of the YAML for all environments.
+#   Add an env       = add envs/<env>.yaml (plus its Vault role/secret in cluster/vault-bootstrap.sh).
+#   Add a component  = add a folder under k8s/apps/bidy/ (with a kustomization.yaml) and one line below.
+#
+# Ordering: sync-waves only apply between resources of ONE sync, and generated Applications are
+# not part of root's sync. So the whole ApplicationSet sits at wave 1 (after the platform apps
+# it needs: Vault, External Secrets, Traefik, metrics-server), and the Applications start together.
+# Their dependencies (Postgres, secrets) are absorbed by retry; waves inside each component's
+# manifests still order that component's own resources.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: bidy
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: git@github.com:vuhoanglong04/bidy-k8s-argocd.git
+              revision: dev
+              files:
+                - path: k8s/apps/bidy/envs/*.yaml
+          - list:
+              elements:
+                - { component: core } # config, ExternalSecret, ingress, network policies
+                - { component: data } # postgres, redis, postgres-backup
+                - { component: backend } # migrate hook, API, worker, HPA/PDB
+                - { component: frontend } # web, HPA/PDB
+  syncPolicy:
+    # Removing a component or env must not delete its workloads (and PVCs).
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: "bidy-{{.component}}-{{.env}}"
+      labels:
+        app.kubernetes.io/part-of: bidy
+        bidy/component: "{{.component}}"
+        bidy/env: "{{.env}}"
+    spec:
+      project: default
+      source:
+        repoURL: git@github.com:vuhoanglong04/bidy-k8s-argocd.git
+        targetRevision: dev
+        path: "k8s/apps/bidy/{{.component}}"
+        kustomize:
+          images:
+            - "longvulinhhoang/bidy-be:{{.beTag}}"
+            - "longvulinhhoang/bidy-fe:{{.feTag}}"
+          # A patch whose target is not in this component's folder is ignored, so every component
+          # gets the same list. The base values are ENV placeholders that fail closed.
+          patches:
+            - target: { kind: SecretStore, name: vault }
+              patch: |-
+                - { op: replace, path: /spec/provider/vault/auth/kubernetes/role, value: "bidy-{{.env}}" }
+            - target: { kind: ExternalSecret, name: bidy-secret }
+              patch: |-
+                - { op: replace, path: /spec/dataFrom/0/extract/key, value: "bidy/{{.env}}" }
+            - target: { kind: Ingress, name: bidy }
+              patch: |-
+                - { op: replace, path: /spec/rules/0/host, value: "{{.host}}" }
+            - target: { kind: ConfigMap, name: bidy-config }
+              patch: |-
+                - { op: replace, path: /data/CLIENT_URL, value: "http://{{.host}}" }
+                - { op: replace, path: /data/SERVER_URL, value: "http://{{.host}}" }
+                - { op: replace, path: /data/ALLOWED_ORIGINS, value: "http://{{.host}}" }
+                - { op: replace, path: /data/BUCKET_NAME, value: "bidy-{{.env}}" }
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "bidy-{{.env}}"
+      # volumeClaimTemplates are immutable and the API server fills in defaults
+      # (volumeMode, status), which Argo CD would otherwise report as a permanent diff.
+      ignoreDifferences:
+        - group: apps
+          kind: StatefulSet
+          jqPathExpressions:
+            - .spec.volumeClaimTemplates[]?
+        # The HPA owns replicas for the API and frontend.
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        managedNamespaceMetadata:
+          labels:
+            app.kubernetes.io/part-of: bidy
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - RespectIgnoreDifferences=true
+        retry:
+          limit: 10
+          backoff: { duration: 30s, factor: 2, maxDuration: 5m }

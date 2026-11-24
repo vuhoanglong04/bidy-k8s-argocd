@@ -10,7 +10,7 @@ alloy:
       discovery.kubernetes "pods" {
         role = "pod"
         namespaces {
-          names = ["bidy-dev"]
+          names = ["bidy-dev", "bidy-staging"]
         }
       }
       discovery.relabel "pods" {

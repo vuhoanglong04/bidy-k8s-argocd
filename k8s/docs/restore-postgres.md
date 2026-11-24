@@ -3,6 +3,9 @@
 Backups are written daily (02:00 UTC) by the `postgres-backup` CronJob to
 `r2:<BUCKET_NAME>/backups/postgres/bidy_db-<timestamp>.pgdump` (custom format, 7 days kept).
 
+Commands below use the `bidy-dev` namespace; for staging use `bidy-staging` (its own database and
+R2 bucket `bidy-staging`).
+
 Run a backup now:
 
     kubectl -n bidy-dev create job --from=cronjob/postgres-backup backup-manual-$(date +%s)

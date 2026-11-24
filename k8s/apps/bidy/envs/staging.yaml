@@ -1,0 +1,5 @@
+# Same keys as dev.yaml. CI never touches this file: promote by copying beTag/feTag from dev.yaml.
+env: staging
+host: bidy-staging.localtest.me
+beTag: dev-a8587df
+feTag: dev-a8587df

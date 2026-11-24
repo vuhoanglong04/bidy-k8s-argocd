@@ -1,0 +1,8 @@
+# Per-environment values. The ApplicationSet (k8s/argocd/applications/bidy-appset.yaml) reads every
+# file in this folder and builds one Application per component for it, passing these values to
+# kustomize. Namespace, Vault role/path and R2 bucket are derived from `env` (bidy-<env>).
+env: dev
+host: bidy.localtest.me
+# CI bumps these two after every successful build on the dev branch.
+beTag: dev-a8587df
+feTag: dev-a8587df
