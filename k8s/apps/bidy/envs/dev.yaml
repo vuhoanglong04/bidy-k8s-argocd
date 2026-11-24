@@ -4,5 +4,5 @@
 env: dev
 host: bidy.localtest.me
 # CI bumps these two after every successful build on the dev branch.
-beTag: dev-a8587df
+beTag: dev-7967291
 feTag: dev-a8587df
